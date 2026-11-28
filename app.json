@@ -21,7 +21,8 @@
       "typedRoutes": true
     },
     "android": {
-      "softwareKeyboardLayoutMode": "resize"
+      "softwareKeyboardLayoutMode": "resize",
+      "package": "com.deepu.deeppay"
     }
   }
 }
