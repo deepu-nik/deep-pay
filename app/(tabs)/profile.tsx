@@ -4,6 +4,7 @@ import { useFocusEffect, useRouter, type Href } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
+import * as Updates from "expo-updates";
 import { AppText } from "@/src/components/common/AppText";
 import { GlassPanel } from "@/src/components/common/GlassPanel";
 import { PrimaryButton } from "@/src/components/common/PrimaryButton";
@@ -98,6 +99,8 @@ export default function ProfileScreen() {
   const [usernameSaving, setUsernameSaving] = useState(false);
   const [usernameError, setUsernameError] = useState<string | null>(null);
   const [usernameNotice, setUsernameNotice] = useState<string | null>(null);
+  const [updateStatus, setUpdateStatus] = useState<"idle" | "checking" | "available" | "downloading" | "current">("idle");
+  const [updateDescription, setUpdateDescription] = useState("Check for the latest DeepPay improvements.");
 
   useFocusEffect(useCallback(() => {
     void refresh();
@@ -184,6 +187,69 @@ export default function ProfileScreen() {
       );
     } finally {
       setResettingPassword(false);
+    }
+  };
+
+  const installAvailableUpdate = async () => {
+    setUpdateStatus("downloading");
+    setUpdateDescription("Downloading the update…");
+    try {
+      const result = await Updates.fetchUpdateAsync();
+      if (result.isNew) {
+        await Updates.reloadAsync();
+        return;
+      }
+      setUpdateStatus("current");
+      setUpdateDescription("You're already using the latest version.");
+      Alert.alert("You're up to date", "DeepPay is already running the latest compatible update.");
+    } catch (error) {
+      setUpdateStatus("idle");
+      setUpdateDescription("Couldn't download the update. Tap to try again.");
+      Alert.alert(
+        "Update couldn't be downloaded",
+        error instanceof Error ? error.message : "Please check your connection and try again.",
+      );
+    }
+  };
+
+  const handleCheckForUpdates = async () => {
+    if (updateStatus === "checking" || updateStatus === "downloading") return;
+    if (__DEV__) {
+      Alert.alert(
+        "Update check unavailable",
+        "In-app updates can be checked from an installed DeepPay build, not from the development server.",
+      );
+      return;
+    }
+
+    setUpdateStatus("checking");
+    setUpdateDescription("Checking for updates…");
+    try {
+      const result = await Updates.checkForUpdateAsync();
+      if (!result.isAvailable) {
+        setUpdateStatus("current");
+        setUpdateDescription("You're using the latest version.");
+        Alert.alert("You're up to date", "No new DeepPay update is available right now.");
+        return;
+      }
+
+      setUpdateStatus("available");
+      setUpdateDescription("A new compatible update is available.");
+      Alert.alert(
+        "Update available",
+        "A newer version of DeepPay is ready. Download and restart now?",
+        [
+          { text: "Later", style: "cancel" },
+          { text: "Update now", onPress: () => { void installAvailableUpdate(); } },
+        ],
+      );
+    } catch (error) {
+      setUpdateStatus("idle");
+      setUpdateDescription("Couldn't check right now. Tap to try again.");
+      Alert.alert(
+        "Couldn't check for updates",
+        error instanceof Error ? error.message : "Please check your internet connection and try again.",
+      );
     }
   };
 
@@ -425,6 +491,19 @@ export default function ProfileScreen() {
         <View>
           <AppText variant="h2" style={stylesLocal.sectionTitle}>About</AppText>
           <GlassPanel padding={spacing.md} style={stylesLocal.settingGroup}>
+            <ProfileSettingRow
+              icon="cloud-download-outline"
+              title={updateStatus === "available" ? "Update available" : "Check for updates"}
+              description={updateDescription}
+              value={
+                updateStatus === "checking" ? "Checking…" :
+                updateStatus === "downloading" ? "Downloading…" :
+                updateStatus === "available" ? "Available" :
+                updateStatus === "current" ? "Up to date" : "Check"
+              }
+              onPress={() => { void handleCheckForUpdates(); }}
+            />
+            <View style={stylesLocal.separator} />
             <View style={stylesLocal.settingRow}>
               <View style={[stylesLocal.settingIcon, { backgroundColor: colors.iconBackground }]}>
                 <Ionicons name="sparkles-outline" size={20} color={colors.primary} />
