@@ -1,0 +1,43 @@
+import { initializeApp } from "firebase-admin/app";
+import { getFirestore, FieldValue, Timestamp } from "firebase-admin/firestore";
+import { getMessaging } from "firebase-admin/messaging";
+import { onCall, HttpsError } from "firebase-functions/v2/https";
+import { onSchedule } from "firebase-functions/v2/scheduler";
+
+initializeApp();
+const db = getFirestore();
+const isAdmin = (request: { auth?: { token: Record<string, unknown> } | null }) => request.auth?.token.admin === true;
+
+export const publishAnnouncement = onCall({ region: "asia-south1" }, async (request) => {
+  if (!isAdmin(request)) throw new HttpsError("permission-denied", "Administrator access is required.");
+  const id = request.data?.announcementId;
+  if (typeof id !== "string" || !id) throw new HttpsError("invalid-argument", "An announcement ID is required.");
+  const ref = db.collection("announcements").doc(id);
+  const snapshot = await ref.get();
+  if (!snapshot.exists) throw new HttpsError("not-found", "Announcement not found.");
+  const item = snapshot.data()!;
+  if (typeof item.title !== "string" || typeof item.body !== "string" || !item.title.trim() || !item.body.trim()) {
+    throw new HttpsError("failed-precondition", "Add a title and message before publishing.");
+  }
+  await ref.set({ status: "published", publishedAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp(), authorLabel: "DeepPay Official" }, { merge: true });
+  await sendAnnouncementPush(id, item.title, item.body);
+  return { published: true };
+});
+
+export const publishScheduledAnnouncements = onSchedule({ schedule: "every 5 minutes", region: "asia-south1" }, async () => {
+  const due = await db.collection("announcements").where("status", "==", "scheduled").where("scheduledAt", "<=", Timestamp.now()).get();
+  for (const doc of due.docs) {
+    const item = doc.data();
+    await doc.ref.set({ status: "published", publishedAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp(), authorLabel: "DeepPay Official" }, { merge: true });
+    await sendAnnouncementPush(doc.id, String(item.title ?? "DeepPay update"), String(item.body ?? ""));
+  }
+});
+
+async function sendAnnouncementPush(id: string, title: string, body: string) {
+  const tokens = await db.collectionGroup("tokens").get();
+  const messages = tokens.docs.map((item) => item.data().token).filter((token): token is string => typeof token === "string")
+    .map((token) => ({ token, notification: { title: "DeepPay Official", body: title }, data: { announcementId: id } }));
+  for (let offset = 0; offset < messages.length; offset += 500) {
+    await getMessaging().sendEach(messages.slice(offset, offset + 500));
+  }
+}
