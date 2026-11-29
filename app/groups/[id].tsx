@@ -187,7 +187,10 @@ export default function GroupDetailScreen() {
     setFriendsLoading(true);
     try {
       const friends = await firebaseFriendService.listFriends();
-      const existingMemberIds = new Set(members.map((member) => member.uid));
+      const existingMemberIds = new Set([
+        ...members.map((member) => member.uid),
+        ...group.memberIds,
+      ]);
       setAvailableFriends(friends.filter((friend) => !existingMemberIds.has(friend.id)));
     } catch (cause) {
       setAvailableFriends([]);
