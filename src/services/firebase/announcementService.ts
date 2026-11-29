@@ -1,5 +1,7 @@
 import { collection, doc, getDoc, getDocs, orderBy, query, serverTimestamp, setDoc, where, type Timestamp } from "firebase/firestore";
 import { getFunctions, httpsCallable } from "firebase/functions";
+import Constants from "expo-constants";
+import * as Notifications from "expo-notifications";
 import { firestore } from "@/src/lib/firebase";
 import { firebaseAuth } from "@/src/lib/firebase";
 
@@ -42,6 +44,18 @@ export const announcementService = {
     const user = firebaseAuth.currentUser;
     if (!user) throw new Error("Sign in to read announcements.");
     await setDoc(doc(firestore, "announcements", id, "readBy", user.uid), { readAt: serverTimestamp() });
+  },
+  async registerForPush(): Promise<void> {
+    const user = firebaseAuth.currentUser;
+    if (!user) throw new Error("Sign in to enable notifications.");
+    const permissions = await Notifications.getPermissionsAsync();
+    const permission = permissions.granted ? permissions : await Notifications.requestPermissionsAsync();
+    if (!permission.granted) throw new Error("Notification permission was not granted.");
+    const projectId = Constants.easConfig?.projectId ?? Constants.expoConfig?.extra?.eas?.projectId;
+    if (!projectId) throw new Error("Expo project ID is missing from app configuration.");
+    const token = (await Notifications.getExpoPushTokenAsync({ projectId })).data;
+    const tokenId = token.replace(/[^a-zA-Z0-9_-]/g, "_");
+    await setDoc(doc(firestore, "pushTokens", user.uid, "tokens", tokenId), { token, platform: "expo", updatedAt: serverTimestamp() });
   },
   async saveDraft(input: { id?: string; title: string; body: string; pinned: boolean; kind: Announcement["kind"]; scheduledAt?: Date }): Promise<string> {
     const id = input.id ?? doc(announcements).id;
