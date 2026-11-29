@@ -1,6 +1,11 @@
 import { collection, doc, getDoc, getDocs, orderBy, query, serverTimestamp, setDoc, where, type Timestamp } from "firebase/firestore";
+import { getFunctions, httpsCallable } from "firebase/functions";
 import { firestore } from "@/src/lib/firebase";
 import { firebaseAuth } from "@/src/lib/firebase";
+
+const functions = getFunctions(undefined, "asia-south1");
+const publishCall = httpsCallable<{ announcementId: string }, { published: boolean }>(functions, "publishAnnouncement");
+const pinCall = httpsCallable<{ announcementId: string; pinned: boolean }, { pinned: boolean }>(functions, "setAnnouncementPinned");
 
 export type AnnouncementStatus = "draft" | "scheduled" | "published";
 export type AnnouncementAudience = "all";
@@ -50,23 +55,9 @@ export const announcementService = {
     return id;
   },
   async publish(id: string): Promise<void> {
-    const user = firebaseAuth.currentUser;
-    if (!user) throw new Error("Sign in to publish.");
-    const token = await user.getIdToken();
-    const response = await fetch(process.env.EXPO_PUBLIC_ANNOUNCEMENT_FUNCTION_URL ?? "", {
-      method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
-      body: JSON.stringify({ data: { announcementId: id } }),
-    });
-    if (!response.ok) throw new Error("Publishing requires the trusted Firebase Functions backend to be deployed.");
+    await publishCall({ announcementId: id });
   },
   async setPinned(id: string, pinned: boolean): Promise<void> {
-    const user = firebaseAuth.currentUser;
-    if (!user) throw new Error("Sign in to manage announcements.");
-    const token = await user.getIdToken();
-    const response = await fetch(process.env.EXPO_PUBLIC_ANNOUNCEMENT_FUNCTION_URL ?? "", {
-      method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
-      body: JSON.stringify({ data: { announcementId: id, pinned } }),
-    });
-    if (!response.ok) throw new Error("This action requires the trusted Firebase Functions backend.");
+    await pinCall({ announcementId: id, pinned });
   },
 };
