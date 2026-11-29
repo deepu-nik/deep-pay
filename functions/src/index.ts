@@ -24,6 +24,15 @@ export const publishAnnouncement = onCall({ region: "asia-south1" }, async (requ
   return { published: true };
 });
 
+export const setAnnouncementPinned = onCall({ region: "asia-south1" }, async (request) => {
+  if (!isAdmin(request)) throw new HttpsError("permission-denied", "Administrator access is required.");
+  const id = request.data?.announcementId;
+  const pinned = request.data?.pinned;
+  if (typeof id !== "string" || typeof pinned !== "boolean") throw new HttpsError("invalid-argument", "An announcement ID and pinned state are required.");
+  await db.collection("announcements").doc(id).set({ pinned, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+  return { pinned };
+});
+
 export const publishScheduledAnnouncements = onSchedule({ schedule: "every 5 minutes", region: "asia-south1" }, async () => {
   const due = await db.collection("announcements").where("status", "==", "scheduled").where("scheduledAt", "<=", Timestamp.now()).get();
   for (const doc of due.docs) {
@@ -36,7 +45,7 @@ export const publishScheduledAnnouncements = onSchedule({ schedule: "every 5 min
 async function sendAnnouncementPush(id: string, title: string, body: string) {
   const tokens = await db.collectionGroup("tokens").get();
   const messages = tokens.docs.map((item) => item.data().token).filter((token): token is string => typeof token === "string")
-    .map((token) => ({ token, notification: { title: "DeepPay Official", body: title }, data: { announcementId: id } }));
+    .map((token) => ({ token, notification: { title, body: (body || "A new update is available.").slice(0, 180) }, data: { announcementId: id, author: "DeepPay Official" } }));
   for (let offset = 0; offset < messages.length; offset += 500) {
     await getMessaging().sendEach(messages.slice(offset, offset + 500));
   }
