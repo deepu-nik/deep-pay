@@ -121,6 +121,10 @@ export default function HomeScreen() {
     <SafeAreaView style={styles.safe} edges={["top"]}>
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <View style={styles.header}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Open updates and announcements" onPress={() => router.push("/announcements" as any)} style={{ width: 44, height: 44, borderRadius: radius.md, alignItems: "center", justifyContent: "center", backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, marginRight: spacing.md }}>
+            <Ionicons name="megaphone-outline" size={21} color={colors.primary} />
+            <View style={{ position: "absolute", width: 9, height: 9, borderRadius: 5, backgroundColor: colors.accentYellow, right: 6, top: 6, borderWidth: 1, borderColor: colors.surface }} />
+          </Pressable>
           <View style={styles.headerText}>
             <AppText variant="caption" style={{ color: colors.textMuted }}>{getGreeting()} 👋</AppText>
             <AppText variant="title">{brand.name}</AppText>
