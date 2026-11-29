@@ -44,9 +44,13 @@ export const publishScheduledAnnouncements = onSchedule({ schedule: "every 5 min
 
 async function sendAnnouncementPush(id: string, title: string, body: string) {
   const tokens = await db.collectionGroup("tokens").get();
-  const messages = tokens.docs.map((item) => item.data().token).filter((token): token is string => typeof token === "string")
-    .map((token) => ({ token, notification: { title, body: (body || "A new update is available.").slice(0, 180) }, data: { announcementId: id, author: "DeepPay Official" } }));
-  for (let offset = 0; offset < messages.length; offset += 500) {
-    await getMessaging().sendEach(messages.slice(offset, offset + 500));
+  const messages = tokens.docs.map((item) => item.data().token)
+    .filter((token): token is string => typeof token === "string" && token.startsWith("ExponentPushToken["))
+    .map((token) => ({ to: token, title, body: (body || "A new update is available.").slice(0, 180), sound: "default", data: { announcementId: id, author: "DeepPay Official" } }));
+  for (let offset = 0; offset < messages.length; offset += 100) {
+    const response = await fetch("https://exp.host/--/api/v2/push/send", {
+      method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify(messages.slice(offset, offset + 100)),
+    });
+    if (!response.ok) console.error("Expo push delivery failed:", response.status, await response.text());
   }
 }
