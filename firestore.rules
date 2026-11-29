@@ -10,6 +10,10 @@ service cloud.firestore {
       return signedIn() && request.auth.uid == userId;
     }
 
+    function isAdmin() {
+      return signedIn() && request.auth.token.admin == true;
+    }
+
     function groupPath(groupId) {
       return /databases/$(database)/documents/groups/$(groupId);
     }
@@ -657,6 +661,24 @@ service cloud.firestore {
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
         && request.resource.data.status == 'revoked';
       allow delete: if false;
+    }
+
+    match /announcements/{announcementId} {
+      allow get, list: if isAdmin() || (signedIn() && resource.data.status == 'published');
+      allow create, update, delete: if isAdmin();
+
+      match /readBy/{userId} {
+        allow get: if isOwner(userId) || isAdmin();
+        allow list: if false;
+        allow create, update: if isOwner(userId)
+          && request.resource.data.keys().hasOnly(['readAt'])
+          && request.resource.data.readAt == request.time;
+        allow delete: if false;
+      }
+    }
+
+    match /pushTokens/{userId}/tokens/{tokenId} {
+      allow read, write: if isOwner(userId);
     }
 
     match /{document=**} {
