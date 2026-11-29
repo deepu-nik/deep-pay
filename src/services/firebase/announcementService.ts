@@ -28,7 +28,8 @@ function mapAnnouncement(id: string, data: AnnouncementDocument): Announcement {
 export const announcementService = {
   async listPublished(): Promise<Announcement[]> {
     const snapshot = await getDocs(query(announcements, where("status", "==", "published"), orderBy("publishedAt", "desc")));
-    return snapshot.docs.map((item) => mapAnnouncement(item.id, item.data() as AnnouncementDocument));
+    return snapshot.docs.map((item) => mapAnnouncement(item.id, item.data() as AnnouncementDocument))
+      .sort((a, b) => Number(b.pinned) - Number(a.pinned) || (b.publishedAt ?? "").localeCompare(a.publishedAt ?? ""));
   },
   async listForAdmin(): Promise<Announcement[]> {
     const snapshot = await getDocs(query(announcements, orderBy("updatedAt", "desc")));
