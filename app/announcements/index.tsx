@@ -9,6 +9,7 @@ import { useAuth } from "@/src/context/AuthContext";
 import { useTheme } from "@/src/theme";
 import { spacing, radius } from "@/src/theme/tokens";
 import { announcementService, type Announcement } from "@/src/services/firebase/announcementService";
+import { firebaseAuth } from "@/src/lib/firebase";
 
 export default function AnnouncementsScreen() {
   const router = useRouter();
@@ -22,10 +23,12 @@ export default function AnnouncementsScreen() {
   const [busy, setBusy] = useState(false);
   const [pinned, setPinned] = useState(false);
   const [kind, setKind] = useState<Announcement["kind"]>("announcement");
+  const [scheduledAt, setScheduledAt] = useState("");
+  const [editingId, setEditingId] = useState<string | undefined>();
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const token = await user?.getIdTokenResult();
+      const token = await firebaseAuth.currentUser?.getIdTokenResult();
       const isAdmin = token?.claims.admin === true;
       setAdmin(isAdmin);
       setItems(isAdmin ? await announcementService.listForAdmin() : await announcementService.listPublished());
@@ -38,9 +41,11 @@ export default function AnnouncementsScreen() {
     if (!title.trim() || !body.trim() || busy) return;
     setBusy(true);
     try {
-      const id = await announcementService.saveDraft({ title, body, pinned, kind });
+      const parsedSchedule = scheduledAt.trim() ? new Date(scheduledAt.trim()) : undefined;
+      if (scheduledAt.trim() && (!parsedSchedule || Number.isNaN(parsedSchedule.getTime()) || parsedSchedule <= new Date())) throw new Error("Enter a future date and time in ISO format.");
+      const id = await announcementService.saveDraft({ id: editingId, title, body, pinned, kind, scheduledAt: parsedSchedule });
       if (publish) await announcementService.publish(id);
-      setTitle(""); setBody(""); await load();
+      setTitle(""); setBody(""); setScheduledAt(""); setEditingId(undefined); await load();
       Alert.alert(publish ? "Published" : "Draft saved", publish ? "Your update was sent to DeepPay users." : "You can publish this draft later.");
     } catch (error) { Alert.alert("Couldn't save update", error instanceof Error ? error.message : "Please try again."); }
     finally { setBusy(false); }
@@ -48,7 +53,7 @@ export default function AnnouncementsScreen() {
   const markRead = async (item: Announcement) => { try { await announcementService.markRead(item.id); } catch {} };
   return <SafeAreaView style={styles.safe} edges={["top"]}><ScrollView contentContainerStyle={styles.content}>
     <View style={styles.header}><Pressable onPress={() => router.back()} accessibilityRole="button"><Ionicons name="arrow-back" size={23} color={colors.text}/></Pressable><AppText variant="h2" style={{ flex: 1 }}>Updates & announcements</AppText></View>
-    {admin ? <View style={styles.card}><AppText variant="title">DeepPay Official</AppText><AppText variant="caption" style={{ color: colors.textMuted }}>Compose an update. Publishing and push delivery require the configured trusted backend.</AppText><TextInput value={title} onChangeText={setTitle} placeholder="Title" placeholderTextColor={colors.textMuted} style={styles.input}/><TextInput value={body} onChangeText={setBody} placeholder="Write an update for users…" placeholderTextColor={colors.textMuted} multiline style={[styles.input, styles.bodyInput]}/><View style={styles.row}>{(["announcement", "ota", "apk"] as const).map((value) => <Pressable key={value} onPress={() => setKind(value)} style={[styles.pill, kind === value && { backgroundColor: colors.iconBackground }]}><AppText variant="caption">{value === "apk" ? "APK release" : value === "ota" ? "OTA update" : "Announcement"}</AppText></Pressable>)}</View><Pressable onPress={() => setPinned(!pinned)} style={styles.row}><Ionicons name={pinned ? "pin" : "pin-outline"} size={18} color={colors.primary}/><AppText variant="body">{pinned ? "Pinned for users" : "Pin this update"}</AppText></Pressable><PrimaryButton title={busy ? "Saving…" : "Publish update"} onPress={() => void save(true)} disabled={busy || !title.trim() || !body.trim()}/><Pressable onPress={() => void save(false)}><AppText variant="bodyMedium" style={{ textAlign: "center", color: colors.primary }}>Save draft</AppText></Pressable></View> : null}
-    {loading ? <AppText variant="body">Loading updates…</AppText> : items.length ? items.map((item) => <Pressable key={item.id} onPress={() => void markRead(item)} style={styles.card}><View style={styles.row}><AppText variant="bodyMedium" style={{ flex: 1 }}>{item.title}</AppText>{item.pinned ? <Ionicons name="pin" size={17} color={colors.primary}/> : null}</View><AppText variant="caption" style={{ color: colors.textMuted }}>DeepPay Official · {item.kind === "apk" ? "APK release" : item.kind === "ota" ? "OTA update" : item.status}</AppText><AppText variant="body">{item.body}</AppText></Pressable>) : <View style={styles.card}><AppText variant="bodyMedium">You're all caught up</AppText><AppText variant="caption" style={{ color: colors.textMuted }}>Official updates will appear here.</AppText></View>}
+    {admin ? <View style={styles.card}><AppText variant="title">DeepPay Official</AppText><AppText variant="caption" style={{ color: colors.textMuted }}>Compose an update. Publishing and push delivery require the configured trusted backend.</AppText><TextInput value={title} onChangeText={setTitle} placeholder="Title" placeholderTextColor={colors.textMuted} style={styles.input}/><TextInput value={body} onChangeText={setBody} placeholder="Write an update for users…" placeholderTextColor={colors.textMuted} multiline style={[styles.input, styles.bodyInput]}/><TextInput value={scheduledAt} onChangeText={setScheduledAt} placeholder="Schedule (optional ISO date/time)" placeholderTextColor={colors.textMuted} style={styles.input}/><View style={styles.row}>{(["announcement", "ota", "apk"] as const).map((value) => <Pressable key={value} onPress={() => setKind(value)} style={[styles.pill, kind === value && { backgroundColor: colors.iconBackground }]}><AppText variant="caption">{value === "apk" ? "APK release" : value === "ota" ? "OTA update" : "Announcement"}</AppText></Pressable>)}</View><Pressable onPress={() => setPinned(!pinned)} style={styles.row}><Ionicons name={pinned ? "pin" : "pin-outline"} size={18} color={colors.primary}/><AppText variant="body">{pinned ? "Pinned for users" : "Pin this update"}</AppText></Pressable><PrimaryButton title={busy ? "Saving…" : "Publish update"} onPress={() => void save(true)} disabled={busy || !title.trim() || !body.trim()}/><Pressable onPress={() => void save(false)}><AppText variant="bodyMedium" style={{ textAlign: "center", color: colors.primary }}>Save draft</AppText></Pressable></View> : null}
+    {loading ? <AppText variant="body">Loading updates…</AppText> : items.length ? items.map((item) => <Pressable key={item.id} onPress={() => { if (admin && item.status !== "published") { setEditingId(item.id); setTitle(item.title); setBody(item.body); setPinned(item.pinned); setKind(item.kind); setScheduledAt(item.scheduledAt ?? ""); } else void markRead(item); }} style={styles.card}><View style={styles.row}><AppText variant="bodyMedium" style={{ flex: 1 }}>{item.title}</AppText>{item.pinned ? <Ionicons name="pin" size={17} color={colors.primary}/> : null}</View><AppText variant="caption" style={{ color: colors.textMuted }}>DeepPay Official · {item.kind === "apk" ? "APK release" : item.kind === "ota" ? "OTA update" : item.status}{item.scheduledAt ? " · " + new Date(item.scheduledAt).toLocaleString() : ""}</AppText><AppText variant="body">{item.body}</AppText>{admin ? <View style={styles.row}>{item.status !== "published" ? <Pressable onPress={() => void announcementService.publish(item.id).then(load).catch((error) => Alert.alert("Couldn't publish", String(error)))}><AppText variant="caption" style={{ color: colors.primary }}>Publish now</AppText></Pressable> : null}<Pressable onPress={() => void announcementService.setPinned(item.id, !item.pinned).then(load).catch((error) => Alert.alert("Couldn't pin update", String(error)))}><AppText variant="caption" style={{ color: colors.primary }}>{item.pinned ? "Unpin" : "Pin"}</AppText></Pressable></View> : null}</Pressable>) : <View style={styles.card}><AppText variant="bodyMedium">You're all caught up</AppText><AppText variant="caption" style={{ color: colors.textMuted }}>Official updates will appear here.</AppText></View>}
   </ScrollView></SafeAreaView>;
 }
