@@ -385,6 +385,13 @@ export default function GroupDetailScreen() {
           </Pressable>
         </GlassPanel>
 
+        <PrimaryButton
+          title="Add expense to this group"
+          onPress={() => router.push({ pathname: "/expenses/new", params: { groupId: id, intent: "split" } } as any)}
+          accessibilityLabel={"Add an expense to " + group.name}
+          style={{ width: "100%", marginBottom: spacing.xl }}
+        />
+
         {actionError ? (
           <GlassPanel padding={spacing.md} style={{ marginBottom: spacing.md }}>
             <AppText variant="caption" style={{ color: colors.danger }}>{actionError}</AppText>
