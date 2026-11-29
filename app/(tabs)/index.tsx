@@ -1,4 +1,4 @@
-import { useCallback } from "react";
+import { useCallback, useState } from "react";
 import { LinearGradient } from "expo-linear-gradient";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useFocusEffect, useRouter, type Href } from "expo-router";
@@ -31,10 +31,12 @@ function getGreeting() {
 export default function HomeScreen() {
   const router = useRouter();
   const { colors } = useTheme();
+  const [unreadCount, setUnreadCount] = useState(0);
   const { summary, expenses, groups, loading, groupsLoading, groupsError, error, refresh } = useHomeData();
 
   useFocusEffect(useCallback(() => {
     void refresh();
+    void announcementService.unreadCount().then(setUnreadCount).catch(() => setUnreadCount(0));
   }, [refresh]));
 
   const goToGroups = () => router.push("/(tabs)/groups" as any);
@@ -123,7 +125,7 @@ export default function HomeScreen() {
         <View style={styles.header}>
           <Pressable accessibilityRole="button" accessibilityLabel="Open updates and announcements" onPress={() => router.push("/announcements" as any)} style={{ width: 44, height: 44, borderRadius: radius.md, alignItems: "center", justifyContent: "center", backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, marginRight: spacing.md }}>
             <Ionicons name="megaphone-outline" size={21} color={colors.primary} />
-            <View style={{ position: "absolute", width: 9, height: 9, borderRadius: 5, backgroundColor: colors.accentYellow, right: 6, top: 6, borderWidth: 1, borderColor: colors.surface }} />
+            {unreadCount > 0 ? <View style={{ position: "absolute", minWidth: 18, height: 18, borderRadius: 9, backgroundColor: colors.danger, right: -3, top: -3, borderWidth: 1, borderColor: colors.surface, alignItems: "center", justifyContent: "center" }}><AppText variant="caption" style={{ color: "#FFFFFF", fontSize: 10 }}>{unreadCount > 9 ? "9+" : unreadCount}</AppText></View> : null}
           </Pressable>
           <View style={styles.headerText}>
             <AppText variant="caption" style={{ color: colors.textMuted }}>{getGreeting()} 👋</AppText>
