@@ -16,6 +16,7 @@ import { useHomeData } from "@/src/hooks/useHomeData";
 import { brand } from "@/src/config/brand";
 import { useTheme } from "@/src/theme";
 import { radius, spacing } from "@/src/theme/tokens";
+import { announcementService } from "@/src/services/firebase/announcementService";
 
 function formatMoney(value: number) {
   return `₹${value.toLocaleString("en-IN", { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
