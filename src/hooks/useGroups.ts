@@ -94,6 +94,12 @@ export function useGroups() {
 
   const createInvite = useCallback((groupId: string) => firebaseGroupService.createInvite(groupId), []);
 
+  const addFriendToGroup = useCallback(
+    (groupId: string, friendUid: string, displayName: string) =>
+      firebaseGroupService.addFriendToGroup(groupId, friendUid, displayName),
+    [],
+  );
+
   const joinGroupInvite = useCallback(async (inviteId: string) => {
     const groupId = await firebaseGroupService.joinGroupInvite(inviteId);
     await refresh();
@@ -115,6 +121,7 @@ export function useGroups() {
     archiveGroup,
     deleteGroup,
     createInvite,
+    addFriendToGroup,
     joinGroupInvite,
     getInviteDetails,
   };
