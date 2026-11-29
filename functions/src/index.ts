@@ -1,6 +1,5 @@
 import { initializeApp } from "firebase-admin/app";
 import { getFirestore, FieldValue, Timestamp } from "firebase-admin/firestore";
-import { getMessaging } from "firebase-admin/messaging";
 import { onCall, HttpsError } from "firebase-functions/v2/https";
 import { onSchedule } from "firebase-functions/v2/scheduler";
 
@@ -29,7 +28,9 @@ export const setAnnouncementPinned = onCall({ region: "asia-south1" }, async (re
   const id = request.data?.announcementId;
   const pinned = request.data?.pinned;
   if (typeof id !== "string" || typeof pinned !== "boolean") throw new HttpsError("invalid-argument", "An announcement ID and pinned state are required.");
-  await db.collection("announcements").doc(id).set({ pinned, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+  const announcement = db.collection("announcements").doc(id);
+  if (!(await announcement.get()).exists) throw new HttpsError("not-found", "Announcement not found.");
+  await announcement.set({ pinned, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
   return { pinned };
 });
 
