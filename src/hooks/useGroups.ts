@@ -94,11 +94,14 @@ export function useGroups() {
 
   const createInvite = useCallback((groupId: string) => firebaseGroupService.createInvite(groupId), []);
 
-  const addFriendToGroup = useCallback(
-    (groupId: string, friendUid: string, displayName: string) =>
-      firebaseGroupService.addFriendToGroup(groupId, friendUid, displayName),
-    [],
-  );
+  const addFriendToGroup = useCallback(async (
+    groupId: string,
+    friendUid: string,
+    displayName: string,
+  ) => {
+    await firebaseGroupService.addFriendToGroup(groupId, friendUid, displayName);
+    await refresh();
+  }, [refresh]);
 
   const joinGroupInvite = useCallback(async (inviteId: string) => {
     const groupId = await firebaseGroupService.joinGroupInvite(inviteId);
