@@ -56,6 +56,10 @@ function normalizeMemberIds(memberIds: string[], uid: string) {
   return [...new Set(memberIds.map((id) => id === "You" ? uid : id))];
 }
 
+function friendshipDocumentId(firstUid: string, secondUid: string) {
+  return [firstUid, secondUid].sort().join("__");
+}
+
 export const firebaseGroupService = {
   async listGroups(): Promise<Group[]> {
     const uid = requireUid();
@@ -186,6 +190,63 @@ export const firebaseGroupService = {
     if (name.length < 2 || name.length > 60) throw new Error("Group name must be between 2 and 60 characters.");
     await updateDoc(groupRef, { name, updatedAt: serverTimestamp() });
     return { ...current, name };
+  },
+
+  async addFriendToGroup(groupId: string, friendUid: string, friendDisplayName: string): Promise<void> {
+    const uid = requireUid();
+    if (!friendUid || friendUid === uid) throw new Error("Choose a valid friend to add.");
+
+    const groupRef = doc(firestore, "groups", groupId);
+    const groupSnapshot = await withFirestoreTimeout(
+      getDoc(groupRef),
+      "Opening this group took too long. Check your connection and retry.",
+    );
+    if (!groupSnapshot.exists()) throw new Error("Group not found.");
+    const group = groupSnapshot.data();
+    if (group.createdByUid !== uid) throw new Error("Only the group owner can add friends directly.");
+    if (group.status !== "active") throw new Error("Archived groups cannot accept new members.");
+
+    const memberUids = Array.isArray(group.memberUids)
+      ? group.memberUids.filter((value): value is string => typeof value === "string")
+      : [];
+    if (memberUids.includes(friendUid)) return;
+
+    const friendshipId = friendshipDocumentId(uid, friendUid);
+    const friendshipSnapshot = await withFirestoreTimeout(
+      getDoc(doc(firestore, "friendships", friendshipId)),
+      "Checking this friendship took too long. Check your connection and retry.",
+    );
+    const friendshipMembers = friendshipSnapshot.exists() && Array.isArray(friendshipSnapshot.data().memberUids)
+      ? friendshipSnapshot.data().memberUids as string[]
+      : [];
+    if (!friendshipMembers.includes(uid) || !friendshipMembers.includes(friendUid)) {
+      throw new Error("You can only add people who are already accepted DeepPay friends.");
+    }
+
+    const batch = writeBatch(firestore);
+    batch.update(groupRef, {
+      memberUids: arrayUnion(friendUid),
+      lastAddedMemberUid: friendUid,
+      lastAddedFriendshipId: friendshipId,
+      updatedAt: serverTimestamp(),
+    });
+    batch.set(doc(firestore, "groups", groupId, "members", friendUid), {
+      uid: friendUid,
+      displayName: friendDisplayName.trim() || "DeepPay member",
+      role: "member",
+      status: "active",
+      joinedAt: serverTimestamp(),
+    });
+    batch.set(doc(firestore, "users", friendUid, "groupMemberships", groupId), {
+      groupId,
+      groupName: typeof group.name === "string" ? group.name : "DeepPay group",
+      role: "member",
+      joinedAt: serverTimestamp(),
+    });
+    await withFirestoreTimeout(
+      batch.commit(),
+      "Adding this friend took too long. Check your connection and retry.",
+    );
   },
 
   async archiveGroup(id: string): Promise<void> {
