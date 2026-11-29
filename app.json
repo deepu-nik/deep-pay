@@ -15,6 +15,12 @@
           "recordAudioAndroid": false,
           "barcodeScannerEnabled": true
         }
+      ],
+      [
+        "expo-notifications",
+        {
+          "defaultChannel": "announcements"
+        }
       ]
     ],
     "experiments": {
