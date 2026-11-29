@@ -15,6 +15,7 @@ import { useAuth } from "@/src/context/AuthContext";
 import { useTheme } from "@/src/theme";
 import { radius, spacing } from "@/src/theme/tokens";
 import type { Expense, GroupBalance, GroupMember, Settlement } from "@/src/types/domain";
+import { firebaseFriendService, type Friend } from "@/src/services/firebase/friendService";
 
 function formatMoney(value: number) {
   return "₹" + value.toLocaleString("en-IN", { minimumFractionDigits: 0, maximumFractionDigits: 2 });
@@ -33,6 +34,7 @@ export default function GroupDetailScreen() {
     deleteGroup,
     createInvite,
     listMembers,
+    addFriendToGroup,
   } = useGroups();
   const { listByGroup, getGroupBalances } = useExpenses();
   const {
@@ -60,6 +62,11 @@ export default function GroupDetailScreen() {
   const [editorVisible, setEditorVisible] = useState(false);
   const [name, setName] = useState("");
   const [inviteLoading, setInviteLoading] = useState(false);
+  const [addFriendsVisible, setAddFriendsVisible] = useState(false);
+  const [availableFriends, setAvailableFriends] = useState<Friend[]>([]);
+  const [friendsLoading, setFriendsLoading] = useState(false);
+  const [selectedFriendIds, setSelectedFriendIds] = useState<string[]>([]);
+  const [addingFriends, setAddingFriends] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
 
   const memberNames = useMemo(() => Object.fromEntries(
@@ -132,6 +139,8 @@ export default function GroupDetailScreen() {
     chip: { paddingHorizontal: spacing.md, paddingVertical: spacing.sm, borderRadius: radius.pill, borderWidth: 1, borderColor: colors.glassBorder, backgroundColor: colors.glassGradient[0] },
     selectedChip: { borderColor: colors.primary, backgroundColor: colors.iconBackground },
     settlementSummary: { marginBottom: spacing.lg, gap: spacing.xs },
+    friendOption: { flexDirection: "row", alignItems: "center", gap: spacing.md, paddingVertical: spacing.md, borderBottomWidth: 1, borderBottomColor: colors.border },
+    friendAvatar: { width: 42, height: 42, borderRadius: 21, alignItems: "center", justifyContent: "center", backgroundColor: colors.iconBackground },
   });
 
   if (loading) {
@@ -159,7 +168,8 @@ export default function GroupDetailScreen() {
       const inviteId = await createInvite(id);
       const link = Linking.createURL("group-invite/" + inviteId);
       await Share.share({
-        message: "Join my " + group.name + " group on DeepPay. Open this invitation in DeepPay: " + link + "\nThis invitation expires in 7 days.",
+        title: "Join " + group.name + " on DeepPay",
+        message: "Join my " + group.name + " group on DeepPay.\n\nInvitation code: " + inviteId + "\n\nIf DeepPay is installed, open this link: " + link + "\n\nIf the link isn't clickable, open DeepPay → Groups → Join with invite code and paste the code above.\n\nThis invitation expires in 7 days.",
         url: link,
       });
     } catch (cause) {
@@ -168,6 +178,60 @@ export default function GroupDetailScreen() {
       Alert.alert("Invitation unavailable", message);
     } finally {
       setInviteLoading(false);
+    }
+  };
+
+  const openAddFriends = async () => {
+    setSelectedFriendIds([]);
+    setAddFriendsVisible(true);
+    setFriendsLoading(true);
+    try {
+      const friends = await firebaseFriendService.listFriends();
+      const existingMemberIds = new Set(members.map((member) => member.uid));
+      setAvailableFriends(friends.filter((friend) => !existingMemberIds.has(friend.id)));
+    } catch (cause) {
+      setAvailableFriends([]);
+      Alert.alert("Couldn't load friends", cause instanceof Error ? cause.message : "Please try again.");
+    } finally {
+      setFriendsLoading(false);
+    }
+  };
+
+  const toggleFriendSelection = (friendId: string) => {
+    setSelectedFriendIds((current) => current.includes(friendId)
+      ? current.filter((id) => id !== friendId)
+      : [...current, friendId]);
+  };
+
+  const handleAddSelectedFriends = async () => {
+    if (!id || addingFriends || selectedFriendIds.length === 0) return;
+    setAddingFriends(true);
+    let addedCount = 0;
+    try {
+      for (const friendId of selectedFriendIds) {
+        const friend = availableFriends.find((item) => item.id === friendId);
+        if (!friend) continue;
+        await addFriendToGroup(id, friend.id, friend.name);
+        addedCount += 1;
+      }
+      const nextMembers = await listMembers(id);
+      setMembers(nextMembers);
+      setAddFriendsVisible(false);
+      setSelectedFriendIds([]);
+      Alert.alert(
+        addedCount === 1 ? "Friend added" : "Friends added",
+        addedCount === 1 ? "Your friend is now a member of " + group.name + "." : addedCount + " friends are now members of " + group.name + ".",
+      );
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : "We couldn't add the selected friends.";
+      setActionError(message);
+      Alert.alert(addedCount > 0 ? "Some friends were added" : "Couldn't add friends", addedCount > 0 ? addedCount + " friend(s) were added. " + message : message);
+      if (addedCount > 0) {
+        const nextMembers = await listMembers(id).catch(() => members);
+        setMembers(nextMembers);
+      }
+    } finally {
+      setAddingFriends(false);
     }
   };
 
@@ -416,7 +480,20 @@ export default function GroupDetailScreen() {
           </GlassPanel>
         ))}
 
-        <AppText variant="h2" style={{ marginTop: spacing.xl, marginBottom: spacing.sm }}>Members</AppText>
+        <View style={[styles.sectionHeader, { marginTop: spacing.xl }]}>
+          <AppText variant="h2">Members</AppText>
+          {isOwner ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Add friends to this group"
+              onPress={() => { void openAddFriends(); }}
+              style={[styles.chip, { flexDirection: "row", alignItems: "center", gap: spacing.xs }]}
+            >
+              <Ionicons name="person-add-outline" size={16} color={colors.primary} />
+              <AppText variant="caption" style={{ color: colors.primary, fontWeight: "700" }}>Add friends</AppText>
+            </Pressable>
+          ) : null}
+        </View>
         <View>
           {members.map((member) => (
             <View key={member.uid} style={styles.member}>
@@ -453,6 +530,58 @@ export default function GroupDetailScreen() {
             </View>
           </GlassPanel>
         </View>
+        </KeyboardAvoidingView>
+      </Modal>
+
+      <Modal visible={addFriendsVisible} transparent animationType="slide" onRequestClose={() => setAddFriendsVisible(false)}>
+        <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : "height"}>
+          <View style={styles.modal}>
+            <GlassPanel padding={spacing.lg} style={styles.sheet}>
+              <View style={styles.sheetContent}>
+                <View style={styles.header}>
+                  <View style={{ flex: 1 }}>
+                    <AppText variant="h2">Add friends</AppText>
+                    <AppText variant="caption" style={styles.muted}>Select accepted DeepPay friends to add to {group.name}.</AppText>
+                  </View>
+                  <Pressable accessibilityRole="button" accessibilityLabel="Close add friends" onPress={() => setAddFriendsVisible(false)}>
+                    <Ionicons name="close" size={24} color={colors.text} />
+                  </Pressable>
+                </View>
+                {friendsLoading ? <LoadingState message="Loading your friends…" /> : availableFriends.length === 0 ? (
+                  <AppText variant="body" style={styles.muted}>All your accepted friends are already in this group, or your friend list is empty. Add friends from the Friends section first.</AppText>
+                ) : (
+                  <ScrollView style={{ maxHeight: 320 }} keyboardShouldPersistTaps="handled">
+                    {availableFriends.map((friend) => {
+                      const selected = selectedFriendIds.includes(friend.id);
+                      return (
+                        <Pressable
+                          key={friend.id}
+                          accessibilityRole="checkbox"
+                          accessibilityState={{ checked: selected }}
+                          onPress={() => toggleFriendSelection(friend.id)}
+                          style={styles.friendOption}
+                        >
+                          <View style={styles.friendAvatar}>
+                            <AppText variant="bodyMedium">{friend.name.slice(0, 1).toUpperCase()}</AppText>
+                          </View>
+                          <View style={{ flex: 1, gap: 2 }}>
+                            <AppText variant="bodyMedium">{friend.name}</AppText>
+                            <AppText variant="caption" style={styles.muted}>@{friend.username}</AppText>
+                          </View>
+                          <Ionicons name={selected ? "checkmark-circle" : "ellipse-outline"} size={23} color={selected ? colors.primary : colors.textMuted} />
+                        </Pressable>
+                      );
+                    })}
+                  </ScrollView>
+                )}
+                <PrimaryButton
+                  title={addingFriends ? "Adding friends…" : "Add " + selectedFriendIds.length + (selectedFriendIds.length === 1 ? " friend" : " friends")}
+                  onPress={() => { void handleAddSelectedFriends(); }}
+                  disabled={friendsLoading || addingFriends || selectedFriendIds.length === 0}
+                />
+              </View>
+            </GlassPanel>
+          </View>
         </KeyboardAvoidingView>
       </Modal>
 
