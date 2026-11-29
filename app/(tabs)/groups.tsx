@@ -18,10 +18,12 @@ export default function GroupsScreen() {
   const router = useRouter();
   const { colors } = useTheme();
   const { user } = useAuth();
-  const { groups, loading, error, refresh, createGroup } = useGroups();
+  const { groups, loading, error, refresh, createGroup, joinGroupInvite } = useGroups();
   const [editorVisible, setEditorVisible] = useState(false);
   const [name, setName] = useState("");
   const [saving, setSaving] = useState(false);
+  const [inviteCode, setInviteCode] = useState("");
+  const [joiningInvite, setJoiningInvite] = useState(false);
 
   useFocusEffect(useCallback(() => {
     void refresh().catch(() => undefined);
@@ -108,6 +110,21 @@ export default function GroupsScreen() {
     }
   };
 
+  const joinWithInviteCode = async () => {
+    const code = inviteCode.trim();
+    if (!code || joiningInvite) return;
+    setJoiningInvite(true);
+    try {
+      const groupId = await joinGroupInvite(code);
+      setInviteCode("");
+      router.push(("/groups/" + groupId) as any);
+    } catch (cause) {
+      Alert.alert("Couldn't join group", cause instanceof Error ? cause.message : "Check the invite code and try again.");
+    } finally {
+      setJoiningInvite(false);
+    }
+  };
+
   const goTo = (tab: "home" | "groups" | "activity" | "profile") => {
     if (tab === "groups") return;
     router.push(tab === "home" ? "/(tabs)" : "/(tabs)/" + tab as any);
@@ -143,6 +160,29 @@ export default function GroupsScreen() {
             <AppText variant="caption" style={styles.tabText}>Add Friends</AppText>
           </Pressable>
         </View>
+
+        <GlassPanel padding={spacing.lg} gap={spacing.md}>
+          <View>
+            <AppText variant="h2">Join a group</AppText>
+            <AppText variant="caption" style={styles.muted}>Have an invitation code? Paste it here to join, even if the shared link isn't clickable.</AppText>
+          </View>
+          <TextInput
+            value={inviteCode}
+            onChangeText={setInviteCode}
+            placeholder="Paste group invite code"
+            placeholderTextColor={colors.textMuted}
+            style={styles.input}
+            autoCapitalize="none"
+            autoCorrect={false}
+            returnKeyType="go"
+            onSubmitEditing={() => { void joinWithInviteCode(); }}
+          />
+          <PrimaryButton
+            title={joiningInvite ? "Joining group…" : "Join group"}
+            onPress={() => { void joinWithInviteCode(); }}
+            disabled={!inviteCode.trim() || joiningInvite}
+          />
+        </GlassPanel>
 
           <View>
             <View style={styles.sectionHeading}>
