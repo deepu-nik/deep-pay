@@ -34,6 +34,10 @@ service cloud.firestore {
       return /databases/$(database)/documents/friendRequests/$(requestId);
     }
 
+    function friendshipPath(friendshipId) {
+      return /databases/$(database)/documents/friendships/$(friendshipId);
+    }
+
     function isGroupMember(groupId) {
       return signedIn()
         && exists(groupPath(groupId))
@@ -44,6 +48,18 @@ service cloud.firestore {
     function isGroupOwner(groupId) {
       return isGroupMember(groupId)
         && get(groupPath(groupId)).data.createdByUid == request.auth.uid;
+    }
+
+    function groupOwnerAddsFriend(groupId, memberUid) {
+      let groupAfter = getAfter(groupPath(groupId)).data;
+      let friendshipId = groupAfter.lastAddedFriendshipId;
+      return isGroupOwner(groupId)
+        && groupAfter.status == 'active'
+        && groupAfter.lastAddedMemberUid == memberUid
+        && friendshipId is string
+        && exists(friendshipPath(friendshipId))
+        && get(friendshipPath(friendshipId)).data.memberUids is list
+        && get(friendshipPath(friendshipId)).data.memberUids.hasAll([request.auth.uid, memberUid]);
     }
 
     function hasValidProfileFields() {
@@ -97,6 +113,26 @@ service cloud.firestore {
         && get(invitePath(inviteId)).data.status == 'active'
         && get(invitePath(inviteId)).data.expiresAt is timestamp
         && get(invitePath(inviteId)).data.expiresAt > request.time
+        && request.resource.data.updatedAt == request.time;
+    }
+
+    function validManualFriendAdd(groupId) {
+      let memberUid = request.resource.data.lastAddedMemberUid;
+      let friendshipId = request.resource.data.lastAddedFriendshipId;
+      return isGroupOwner(groupId)
+        && resource.data.status == 'active'
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['memberUids', 'lastAddedMemberUid', 'lastAddedFriendshipId', 'updatedAt'])
+        && request.resource.data.memberUids is list
+        && request.resource.data.memberUids.hasAll(resource.data.memberUids)
+        && request.resource.data.memberUids.size() == resource.data.memberUids.size() + 1
+        && memberUid is string
+        && !resource.data.memberUids.hasAny([memberUid])
+        && request.resource.data.memberUids.hasAny([memberUid])
+        && friendshipId is string
+        && exists(friendshipPath(friendshipId))
+        && get(friendshipPath(friendshipId)).data.memberUids is list
+        && get(friendshipPath(friendshipId)).data.memberUids.hasAll([request.auth.uid, memberUid])
         && request.resource.data.updatedAt == request.time;
     }
 
@@ -299,7 +335,7 @@ service cloud.firestore {
 
       match /groupMemberships/{groupId} {
         allow read: if isOwner(userId);
-        allow create: if isOwner(userId)
+        allow create: if (isOwner(userId) || groupOwnerAddsFriend(groupId, userId))
           && request.resource.data.keys().hasOnly(['groupId', 'groupName', 'role', 'joinedAt'])
           && request.resource.data.groupId == groupId
           && request.resource.data.groupName is string
@@ -515,13 +551,14 @@ service cloud.firestore {
         && request.resource.data.updatedAt == request.time;
 
       allow update: if (isGroupOwner(groupId) && validGroupOwnerUpdate())
-        || validInviteJoin(groupId);
+        || validInviteJoin(groupId)
+        || validManualFriendAdd(groupId);
       allow delete: if isGroupOwner(groupId);
 
       match /members/{memberUid} {
         allow get: if isGroupMember(groupId) || isOwner(memberUid);
         allow list: if isGroupMember(groupId);
-        allow create: if isOwner(memberUid)
+        allow create: if (isOwner(memberUid) || groupOwnerAddsFriend(groupId, memberUid))
           && request.resource.data.keys().hasOnly(['uid', 'displayName', 'role', 'status', 'joinedAt'])
           && request.resource.data.uid == memberUid
           && request.resource.data.displayName is string
