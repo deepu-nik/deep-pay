@@ -31,7 +31,11 @@
       "permissions": [
         "android.permission.CAMERA"
       ],
-      "package": "com.deepu.sharma.deeppay"
+      "package": "com.deepu.sharma.deeppay",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/brand/deeppay-adaptive-foreground.png",
+        "backgroundColor": "#2418B8"
+      }
     },
     "extra": {
       "router": {
@@ -50,6 +54,12 @@
     "updates": {
       "url": "https://u.expo.dev/8ea7db38-577e-43e0-a3c6-62a0f979667d"
     },
-    "ios": {}
+    "ios": {},
+    "icon": "./assets/brand/deeppay-icon.png",
+    "splash": {
+      "image": "./assets/brand/deeppay-adaptive-foreground.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#2418B8"
+    }
   }
 }
