@@ -1,4 +1,5 @@
 import { collection, doc, getDoc, getDocs, orderBy, query, serverTimestamp, setDoc, where, type Timestamp } from "firebase/firestore";
+import { Platform } from "react-native";
 import { getFunctions, httpsCallable } from "firebase/functions";
 import Constants from "expo-constants";
 import * as Notifications from "expo-notifications";
@@ -48,6 +49,7 @@ export const announcementService = {
   async registerForPush(): Promise<void> {
     const user = firebaseAuth.currentUser;
     if (!user) throw new Error("Sign in to enable notifications.");
+    if (Platform.OS === "android") await Notifications.setNotificationChannelAsync("announcements", { name: "DeepPay updates", importance: Notifications.AndroidImportance.DEFAULT });
     const permissions = await Notifications.getPermissionsAsync();
     const permission = permissions.granted ? permissions : await Notifications.requestPermissionsAsync();
     if (!permission.granted) throw new Error("Notification permission was not granted.");
