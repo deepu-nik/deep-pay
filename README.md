@@ -1,190 +1,188 @@
 # DeepPay
 
-Student payment and expense companion — Pay, Split, Track, Settle, Groups, and Insights.
+A cross-platform expense-sharing and personal finance companion built with **React Native, Expo, TypeScript and Firebase**. DeepPay brings account management, friend connections, groups, expense splitting, settlement tracking, UPI QR handoff and personal spending insights into one mobile app.
 
-## Current backend foundation
+> **Project status:** Active development. The `feature/upi-qr-experience` branch contains the Firebase-connected application implementation. DeepPay records and organizes payment-related information; it does not itself transfer money or verify bank transactions.
 
-DeepPay uses **Firebase Authentication + Cloud Firestore** for account identity and cloud profile data.
+## Highlights
 
-- Firebase Authentication owns email/password credentials and session persistence.
-- Cloud Firestore stores each user's profile at `users/{uid}`.
-- The Expo app uses the Firebase JavaScript SDK, which works with Expo Go.
-- Authentication state is persisted with React Native AsyncStorage through Firebase Auth's persistence adapter.
-- Firestore Security Rules keep user profiles private and grant access to expenses, settlements and group membership only to the owner or authorized group members.
-- There is no custom Express/MongoDB authentication server in this Firebase foundation.
+### Accounts and profiles
+- Email/password sign-up and sign-in with Firebase Authentication.
+- Password reset, profile updates and persistent authentication state.
+- User profile documents stored in Cloud Firestore.
 
-The Firebase foundation covers account creation, sign-in, password reset, profile updates and sign-out. The Firestore expense-engine branch adds authenticated group membership, group invitations, paise-based expense records, settlement confirmations and a Firebase-backed activity feed. The Friends directory and cross-account friend discovery are still a later milestone.
+### Friends and usernames
+- Claim a unique username (3–20 lowercase letters, numbers or underscores).
+- Find another DeepPay account by username.
+- Send, receive, accept and decline friend requests.
+- View accepted friendships and manage friend connections.
 
-## Firebase project setup
+### Groups and shared expenses
+- Create and manage groups with member roles.
+- Invite people using group invitation links.
+- Add group expenses with a payer, participants, category and notes.
+- Split expenses using supported split methods, with amount validation.
+- View group expenses and calculate member balances.
+- Record settlement activity and let the recipient confirm or reject a payer-reported settlement.
+- Store shared group data in Cloud Firestore so authorized group members work with the same cloud records.
 
-1. Create a Firebase project in the [Firebase Console](https://console.firebase.google.com/).
-2. Add a **Web app** to the project and copy its Firebase configuration values.
-3. In **Authentication → Sign-in method**, enable **Email/Password**.
-4. Create a **Cloud Firestore** database. Select a region close to your users.
-5. In Firestore → Rules, publish the rules from the repository's `firestore.rules` file.
-6. Copy `.env.example` to `.env` in the repository root and fill in the Web app configuration values:
+### UPI and QR tools
+- Generate a personal receive QR from a UPI ID entered by the account owner.
+- Scan UPI payment QR codes or plain UPI IDs using the device camera.
+- On supported Android devices, hand off a standard UPI payment request to an installed UPI app.
+- Optionally record a transfer reported by the payer, including a reference/UTR entered by the user.
+
+**Important:** UPI support is an external-app handoff, not payment processing. DeepPay is not a UPI PSP, TPAP, bank or payment gateway. It does not debit accounts, verify UTRs, receive bank callbacks or confirm that a transfer succeeded. Payer-reported transfers are not bank-verified. Group settlements remain subject to recipient confirmation.
+
+### Insights and budgets
+- Personal spending summaries by month and category.
+- Daily average and previous-month comparisons when data is available.
+- Monthly category budgets stored against the signed-in user's account.
+- Budget progress based on recorded expense shares.
+
+UPI handoff records are excluded from spending analytics because they are user-reported rather than bank-verified. Budgets are planning tools and do not reserve or restrict money.
+
+## Technology
+
+| Area | Tools |
+|---|---|
+| Mobile application | React Native, Expo |
+| Language | TypeScript |
+| Navigation | Expo Router |
+| Authentication | Firebase Authentication |
+| Cloud database | Cloud Firestore |
+| Local auth persistence | React Native AsyncStorage |
+| QR generation | `react-native-qrcode-svg`, `react-native-svg` |
+| QR scanning | Expo Camera |
+| Icons | Expo Vector Icons |
+| Type checking | TypeScript |
+
+## Architecture
+
+The application is organized by responsibility:
+
+- `app/` — Expo Router screens and route layouts.
+- `src/components/` — reusable interface components.
+- `src/context/` — shared application and authentication context.
+- `src/hooks/` — feature-level state and screen logic.
+- `src/lib/` — Firebase initialization and shared integrations.
+- `src/services/firebase/` — authentication, friends, groups, expenses, settlements, budgets, activity and UPI-related data operations.
+- `src/services/analytics/` — spending insight calculations.
+- `src/services/upi/` — UPI parsing and handoff helpers.
+- `src/types/` — shared domain and application types.
+- `firestore.rules` — Firestore access-control rules.
+- `firestore.indexes.json` — Firestore composite index definitions.
+
+The Firebase client SDK is used directly from the mobile app; this branch does not depend on a custom Express/MongoDB API server or Firebase Cloud Functions for its core flows.
+
+### Cloud data and synchronization
+
+Firebase Authentication provides each account with a stable UID. Firestore stores user profiles, username mappings, friend requests, friendships, groups, group memberships, expenses, settlements, budgets and related records. Access is governed by the repository's Firestore Security Rules.
+
+Group members access shared records from the same Firestore group data. The current service layer uses Firestore document and collection reads/writes; do not assume every screen maintains a continuous Firestore snapshot listener or that every update is bank-verified. Validate the exact APK behavior and current implementation before describing a feature as guaranteed instant live synchronization.
+
+## Getting started
+
+### Prerequisites
+- Node.js and npm.
+- Expo-compatible Android or iOS device, or an emulator/simulator.
+- A Firebase project with Authentication and Cloud Firestore enabled.
+
+### 1. Clone the repository and install dependencies
+
+```bash
+git clone https://github.com/deepu-nik/deep-pay.git
+cd deep-pay
+npm install
+```
+
+### 2. Configure Firebase
+
+1. Create a project in the [Firebase Console](https://console.firebase.google.com/).
+2. Register a Web app in the Firebase project and copy its configuration.
+3. Enable **Email/Password** under Authentication → Sign-in method.
+4. Create a Cloud Firestore database.
+5. Copy the example environment file:
 
 ```bash
 cp .env.example .env
 ```
 
-The Expo public environment variables are:
+6. Add the Firebase Web app configuration values to `.env`:
 
-- `EXPO_PUBLIC_FIREBASE_API_KEY`
-- `EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN`
-- `EXPO_PUBLIC_FIREBASE_PROJECT_ID`
-- `EXPO_PUBLIC_FIREBASE_APP_ID`
-- `EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID`
+```dotenv
+EXPO_PUBLIC_FIREBASE_API_KEY=
+EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN=
+EXPO_PUBLIC_FIREBASE_PROJECT_ID=
+EXPO_PUBLIC_FIREBASE_APP_ID=
+EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID=
+```
 
-Firebase client configuration is not a server secret. Do not put a Firebase Admin service-account private key in the mobile app. Firestore Security Rules are the authorization boundary for direct client access.
-
-## Install and run
-
-From the repository root:
+7. Publish the Firestore rules and indexes from this repository to the same Firebase project used by the app.
 
 ```bash
-npx expo install firebase
-npm install
+firebase deploy --only firestore:rules,firestore:indexes
+```
+
+Do not deploy permissive test-mode rules. Firebase client configuration is included in the app at build time; never place a Firebase Admin service-account private key or other server secret in the mobile app or commit it to the repository. Firestore Security Rules are essential because the client talks directly to Firestore.
+
+### 3. Run the application
+
+```bash
 npm run typecheck
 npx expo start -c
 ```
 
-Use Expo Go on Android to test the app.
+Open the project with an Expo-compatible device or emulator. If a dependency is missing in your environment, install the Expo-compatible version with `npx expo install <package>`.
 
-## Current Firestore profile
+## Firestore data model
 
-The initial profile document is stored at:
+The main collections and subcollections include:
 
-`users/{firebaseAuthUid}`
+- `users/{uid}` — private account profile.
+- `userHandles/{uid}` and `usernames/{username}` — account username and unique username lookup.
+- `friendRequests/{requestId}` — incoming and outgoing friend requests.
+- `friendships/{friendshipId}` — accepted connection between two accounts.
+- `groups/{groupId}` — group metadata and member UIDs.
+- `groups/{groupId}/members/{uid}` — group member details and role.
+- `groups/{groupId}/expenses/{expenseId}` — shared expense records.
+- `groups/{groupId}/settlements/{settlementId}` — settlement records and confirmation status.
+- `users/{uid}/expenses/{expenseId}` — personal expense records.
+- `users/{uid}/groupMemberships/{groupId}` — user's group membership index.
+- `users/{uid}/budgets/{category}` — monthly category budget settings.
+- `groupInvites/{inviteId}` — group invitation records.
 
-Fields:
+Currency amounts are represented in integer minor units (paise) in the expense engine to avoid floating-point currency arithmetic.
 
-- `fullName`
-- `email`
-- `createdAt` (server timestamp)
-- `updatedAt` (server timestamp)
+## Important limitations
 
-The rules permit an authenticated user to read their own profile, create it with an email matching their Firebase Authentication account, and update only their name and update timestamp. Client-side deletion is denied.
+- DeepPay does not execute UPI payments or connect to a bank account.
+- A UPI reference/UTR entered by a user is not independently verified.
+- A payer-reported settlement is not treated as confirmed until the recipient confirms it in the app.
+- The client-side split validation is not a substitute for a trusted server-side financial ledger or independent audit.
+- Legacy mock data stored locally is not automatically migrated to Firebase; old sample IDs must not be treated as real Firebase account UIDs.
+- Firebase Spark plan quotas and limits apply to the connected project.
+- Continuous real-time listener behavior should only be claimed for screens where it has been explicitly implemented and tested.
 
-## Security and next steps
+## Development notes
 
-- Never deploy permissive test-mode rules to a real project.
-- Do not add an allow-all or authenticated-user-wide rule to unblock development.
-- Group, expense and settlement repositories use explicit membership and ownership rules. Financial record corrections and stronger server-side validation remain future work.
-- Consider Firebase App Check before a public launch.
-- Email verification, Google sign-in and account deletion workflows can be added as separate auth enhancements.
-- This milestone records expenses and peer-confirmed settlements. It does not initiate UPI payments or verify transfers with a bank.
+Run the TypeScript check before committing changes:
 
-## Product roadmap
+```bash
+npm run typecheck
+```
 
-- Phase 0 — Design system + app shell
-- Phase 1 — Firebase Authentication + user profile
-- Phase 2 — Firestore groups, expense ledger and settlement confirmations
-- Phase 3 — Usernames, friend discovery, friend requests and group invitations (friend discovery and requests implemented; group invites implemented)
-- Phase 4 — UPI QR, scanning and external app handoff
-- Phase 5 — Personal finance analytics (implemented); bank transaction imports remain future work
-- Phase 7 — Monthly category budgets (implemented)
-- Phase 8 — Notifications
-- Phase 9 — AI expense assistant
-- Phase 10 — Receipt scanner + smart split
+Keep Firebase configuration in local environment files, keep secrets out of Git, and update Firestore rules and indexes whenever the data model or access patterns change.
 
-## Working brand
+## Roadmap
 
-The product is currently called **DeepPay**. Branding is isolated from application logic so the name can be changed later without restructuring the app.
+Potential areas for continued development include:
+- Firestore snapshot listeners for consistently live group and expense updates across active devices.
+- Stronger server-side validation and audit/correction workflows for shared financial records.
+- Push notifications for friend requests, group invitations and settlement updates.
+- Receipt capture and expense extraction.
+- Further accessibility, testing and performance improvements.
 
+---
 
-## Firestore expense engine
-
-The implementation branch is feature/firestore-expense-engine, based on the Firebase foundation branch.
-
-### Data model
-
-- users/{uid} retains the existing private authentication profile.
-- users/{uid}/expenses/{expenseId} stores personal expenses.
-- users/{uid}/groupMemberships/{groupId} stores a private membership index.
-- groups/{groupId} stores group metadata and member UIDs.
-- groups/{groupId}/members/{uid} stores the member's in-group display name and role.
-- groups/{groupId}/expenses/{expenseId} stores shared expenses.
-- groups/{groupId}/settlements/{settlementId} stores payments awaiting recipient confirmation.
-- groupInvites/{inviteId} stores seven-day group invitations.
-
-Money is written as integer paise (for example, ₹125.50 is 12550) to avoid floating-point currency storage.
-
-### Group invitations
-
-Create a group with its owner first, then use the invite action from the group details screen. The invitation is valid for seven days. The invited person must sign in to DeepPay and open the invitation again before joining. Membership changes are performed through the invite flow; the group editor cannot add arbitrary client-side friend IDs.
-
-### Expense and settlement behavior
-
-- Expenses are immutable after creation in this first Firestore milestone. Edit, delete and audit/correction flows are intentionally deferred.
-- Group expenses require every participant and the payer to be an actual group member.
-- Personal expenses contain only the signed-in user.
-- Settlements begin as payer_marked_paid. Only the recipient can confirm or reject them.
-- Only confirmed settlements affect group balances.
-- The current client verifies split arithmetic before writing; a trusted server-side verifier is not part of the zero-cost architecture. Group financial records therefore remain collaborative records, not bank-verified statements.
-
-### Existing prototype data
-
-Previously stored mock expenses and groups in local AsyncStorage are not deleted, but they are not automatically migrated. Sample IDs such as You, aarav and riya are not Firebase UIDs, so importing them without explicit identity mapping could assign balances to the wrong people. A reviewed import/mapping tool is a separate task.
-
-### Publish Firestore rules
-
-Before testing the new group and expense features, publish the repository rules to the same Firebase project used by the app:
-
-    firebase deploy --only firestore:rules
-
-Alternatively, copy firestore.rules into Firebase Console → Firestore Database → Rules and publish it. Do not use Firebase's permissive test rules.
-
-### Free-tier boundary
-
-The app uses the Firebase client SDK directly and does not require a payment gateway, Cloud Functions or a paid UPI provider for this milestone. Firebase Spark quotas apply; exceeding a free quota can pause the affected service until the quota resets. UPI payment execution is not included in this Firestore milestone.
-
-
-## UPI and QR handoff
-
-The UPI & QR screen supports:
-- A personal receive QR generated from the UPI ID and display name that the account owner enters.
-- QR scanning with the device camera. DeepPay accepts a UPI pay QR or a plain UPI ID; it does not open arbitrary links encoded in a QR.
-- On Android, opening a standard upi://pay request in an installed UPI app.
-- After returning, the user can explicitly save an outgoing transfer as payer_reported, optionally with the UPI app's reference/UTR.
-- A personal list of payment records reported by the signed-in user.
-
-This is an external-app handoff only. DeepPay is not a UPI PSP, TPAP, bank, or payment gateway. It does not create UPI IDs, debit accounts, receive bank callbacks, verify UTRs, or confirm that money moved. A payer-reported item must never be described as bank-verified. A group settlement remains pending until the recipient confirms it through the existing group flow.
-
-NPCI's current BHIM-UPI guidelines describe UPI Intent as available for Android. The app therefore presents Android handoff on Android and keeps QR/VPA sharing available elsewhere. A QR generated from a self-entered UPI ID is only as accurate as the details the owner enters; verify the UPI ID independently before sharing it.
-
-### UPI dependencies
-
-The UPI screen uses Expo Camera and react-native-svg based QR rendering. After checkout, install the dependencies and refresh the package lock:
-
-    npx expo install expo-camera react-native-svg
-    npm install react-native-qrcode-svg
-    npm install
-    npm run typecheck
-
-Camera permission is only requested when the Scan tab is opened.
-
-
-## Personal finance insights and monthly budgets
-
-The Insights screen summarizes the signed-in user's share of personal and group expenses by calendar month. It shows category totals, a daily average, and a comparison with the previous month when prior-month records exist.
-
-Monthly category budgets are stored privately at `users/{uid}/budgets/{category}`. Each category has one reusable monthly limit. The screen compares the current month's recorded share against that limit and highlights overspending.
-
-UPI handoff records are intentionally excluded from spending analytics because they are payer-reported and are not verified by a bank. Budgets are planning tools only; they do not move, reserve, or restrict money in a bank account.
-
-Publish the updated owner-only budget rules before testing this screen:
-
-    firebase deploy --only firestore:rules
-
- 
-## Friends and username discovery
-
-Each account can claim one unique username (3–20 lowercase letters, digits or underscores). Other signed-in users can find that account by exact username and send a friend request. The recipient can accept or decline; accepted friendships are stored in a record visible only to the two members. Username lookup documents can be fetched by exact ID but cannot be listed.
-
-The Friends screen is available from the Home header, Groups header, Profile, and the Create action sheet. Group membership still uses the existing seven-day invite-link flow; a friendship does not automatically add someone to a group.
-
-Publish the updated username and friend-request security rules before testing:
-
-    firebase deploy --only firestore:rules
-
+**Built as a student software project** to explore mobile application development, authentication, cloud databases, data modeling, expense-splitting logic and practical product development.
